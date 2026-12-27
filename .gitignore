@@ -1,0 +1,8 @@
+# Personal saves, third-party downloads and build output
+backup/
+downloads/
+build/
+captures/
+*.log
+*.zip
+release/
