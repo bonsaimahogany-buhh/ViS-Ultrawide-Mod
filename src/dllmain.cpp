@@ -20,6 +20,8 @@
 // Two more hooks tidy up the UI, which the game lays out for 16:9:
 //   4. Cutscene strips, HUD shading and soft menu images are widened to reach the screen edges.
 //   5. The blurred picture of the world behind menus is taken and drawn at full width.
+// Another set adds something the game doesn't have:
+//   6. Extra zoomed-out levels for the zoom key. See EXTRA ZOOM LEVELS below.
 // Icons, text, portraits and other artwork are never touched, so nothing looks stretched.
 //
 // COORDINATES
@@ -28,7 +30,7 @@
 //
 // WHEN THE GAME UPDATES
 // Game code is found by byte signature, so small updates may need no change here. If a signature for
-// hooks 1 to 3 no longer matches, nothing is hooked at all; hooks 4 and 5 are optional and are only
+// hooks 1 to 3 no longer matches, nothing is hooked at all; hooks 4 to 6 are optional and are only
 // skipped. The log names the signature that failed. The object offsets below must be rechecked too.
 //
 // WHEN PART OF A SCREEN STILL STOPS AT 16:9
@@ -75,6 +77,9 @@ constexpr int    kBufModeFixedPixels = 3;
 constexpr size_t kSpriteTexture = 0x10, kSpriteVerts = 0xA8, kSpriteTexW = 0xC4, kSpriteMesh = 0xF0, kLocalTexW = 0xB0, kTextureName = 0x28;
 // Aspect panel: the shape it leaves open, and the shape its geometry was last built for.
 constexpr size_t kPanelAspect = 0x740, kPanelBuiltFor = 0x744;
+// Map camera: zoom mode (0 to 2 are the player's three levels, 3 is the close-up), and the moving zoom
+// value (start, current, target). A higher zoom value is closer.
+constexpr size_t kCamZoomMode = 0x270, kCamZoom = 0x278, kCamZoomTarget = 0x280;
 
 // Defaults for everything that can be set in the .ini.
 struct Config { bool enabled = true, wideWorld = true, removePanel = true, extendShades = true; int debug = 0; int worldHeight = 0; float maxAspect = 0; } cfg;
@@ -93,6 +98,9 @@ std::unordered_map<void*, SizeRecord> sizes; // by buffer description; render th
 std::vector<SafetyHookMid> quadHooks;
 SafetyHookMid tiledHook, singleHook;
 std::vector<SafetyHookMid> backdropHooks;
+std::vector<SafetyHookMid> zoomHooks;
+std::vector<float> zoomLevels; // the added zoom levels, farthest first
+int zoomLevel = -1;            // the added level in use, or -1 for one of the game's own
 bool inGame = false;    // true while the game's main task (and so its world view) exists
 float worldAspect = 0; // aspect the world buffers were created with; 0 until then
 
@@ -424,6 +432,60 @@ uint8_t* FindDestructor(const char* typeName) {
     return fn;
 }
 
+// EXTRA ZOOM LEVELS
+// The zoom key steps through modes 0, 1 and 2 (1.2x, 1.35x and 1.5x) and back to 0. We add our levels
+// between 2 and 0, farthest first. The game keeps seeing mode 0 for all of them: it indexes a table of
+// four values with the mode and scripts can read it, so a new mode number would not be safe.
+
+// The game keeps a limited area around the camera loaded. Past that the ground repeats at the sides, and
+// objects there can vanish and stay gone until the map is loaded again. At 1.0x the ground repeats every
+// 3.79 screen heights (measured: 3276 pixels at 0.6x on a 1440-pixel-high screen), so how far out is safe
+// depends on the screen's shape. The fraction leaves a little room for objects that stick out.
+constexpr float kGroundRepeat = 3.79f, kGroundUsable = 0.945f;
+bool ZoomFits(float zoom) { return TargetAspect() <= kGroundRepeat * kGroundUsable * zoom; }
+
+// The added level the camera is at or moving to, or -1. Read from the camera, because the game also
+// changes the zoom itself, for example after cutscenes.
+int CurrentZoomLevel(void* cam) {
+    if (At<int>(cam, kCamZoomMode) != 0) return -1;
+    for (size_t i = 0; i < zoomLevels.size(); ++i)
+        if (Near(At<float>(cam, kCamZoomTarget), zoomLevels[i], 0.001f)) return int(i);
+    return -1;
+}
+
+// Zoom key, just before the new mode (r8d) is stored. rdi = map camera.
+void OnZoomKey(SafetyHookContext& ctx) {
+    void* cam = reinterpret_cast<void*>(ctx.rdi);
+    const int mode = At<int>(cam, kCamZoomMode);
+    const float target = At<float>(cam, kCamZoomTarget);
+    const int current = CurrentZoomLevel(cam);
+    zoomLevel = -1;
+    if (current >= 0 || mode == 2) { // on to our next level that fits, or else to the game's 1.2x
+        for (size_t i = size_t(current + 1); i < zoomLevels.size() && zoomLevel < 0; ++i)
+            if (ZoomFits(zoomLevels[i])) zoomLevel = int(i);
+        ctx.r8 = 0;
+    }
+    if (cfg.debug) Log("zoom key: mode %d target %.3f -> mode %d level %d", mode, target, int(ctx.r8), zoomLevel);
+}
+
+// Zoom key, just before the camera starts moving. r8 = address of the zoom to move to.
+void OnZoomStart(SafetyHookContext& ctx) {
+    if (zoomLevel >= 0) ctx.r8 = reinterpret_cast<uintptr_t>(&zoomLevels[zoomLevel]);
+}
+
+// A close-up is about to start. rcx = map camera, still with the player's zoom.
+void OnCloseUp(SafetyHookContext& ctx) {
+    zoomLevel = CurrentZoomLevel(reinterpret_cast<void*>(ctx.rcx));
+    if (cfg.debug) Log("close-up: from level %d", zoomLevel);
+}
+
+// The game puts the player's zoom back after a close-up. rcx = the camera's zoom value, r8 as above.
+void OnZoomRestore(SafetyHookContext& ctx) {
+    const int mode = At<int>(reinterpret_cast<void*>(ctx.rcx - kCamZoom), kCamZoomMode);
+    if (cfg.debug) Log("zoom restored: mode %d level %d", mode, zoomLevel);
+    if (mode == 0 && zoomLevel >= 0) ctx.r8 = reinterpret_cast<uintptr_t>(&zoomLevels[zoomLevel]);
+}
+
 // Address used by a 7-byte instruction such as "mov rax, [rip+x]" (3 bytes, then a 32-bit offset).
 template <class T> T RipTarget(uint8_t* instr) { return reinterpret_cast<T>(instr + 7 + *reinterpret_cast<int32_t*>(instr + 3)); }
 
@@ -484,6 +546,21 @@ void Install() {
         }
         Log("menu backdrops: %s", backdropHooks.empty() ? "off" : "on");
     }
+    if (!zoomLevels.empty()) { // optional too
+        uint8_t* key     = Find("zoom key", "41 FF C0 B8 56 55 55 55 41 F7 E8 8B C2 C1 E8 1F 03 D0 8D 04 52 44 2B C0 44 89 87 70 02 00 00");
+        uint8_t* restore = Find("zoom restore", "48 83 EC 38 66 0F 6F 05 ?? ?? ?? ?? 4D 8B C8 89 91 70 02 00 00");
+        uint8_t* closeUp = Find("close-up", "C7 81 70 02 00 00 03 00 00 00 48 8B 81 20 03 00 00 48 39 81 18 03 00 00");
+        if (key && restore && closeUp) {
+            // key + 0x18 stores the new mode; key + 0x45 and restore + 0x3D are just before the call
+            // that starts the movement, once r8 is set.
+            zoomHooks.push_back(safetyhook::create_mid(key + 0x18, OnZoomKey));
+            zoomHooks.push_back(safetyhook::create_mid(key + 0x45, OnZoomStart));
+            zoomHooks.push_back(safetyhook::create_mid(restore + 0x3D, OnZoomRestore));
+            zoomHooks.push_back(safetyhook::create_mid(closeUp, OnCloseUp));
+            for (auto& h : zoomHooks) if (!h) { zoomHooks.clear(); break; }
+        }
+        Log("extra zoom levels: %s", zoomHooks.empty() ? "off" : "on");
+    }
 }
 
 // Debug=1 only: records where an access violation happened, then lets the game handle it as usual.
@@ -515,8 +592,16 @@ void Start(HMODULE self) {
     if (cfg.worldHeight < 0 || cfg.worldHeight > 4320) cfg.worldHeight = 0;
     wchar_t buf[32]; GetPrivateProfileStringW(L"Ultrawide", L"MaxAspect", L"0", buf, 32, ini.c_str());
     cfg.maxAspect = float(_wtof(buf));
+    // Added zoom levels, farthest first. Only values below the game's own 1.2 make sense here.
+    wchar_t list[128]; GetPrivateProfileStringW(L"Ultrawide", L"ExtraZoom", L"1.0,0.8", list, 128, ini.c_str());
+    for (wchar_t *p = list, *next; *p; p = next) {
+        const float v = wcstof(p, &next);
+        if (next == p) { ++next; continue; }
+        if (v >= 0.3f && v < 1.19f) zoomLevels.push_back(v);
+    }
+    std::sort(zoomLevels.begin(), zoomLevels.end());
     logFile = _wfsopen((stem + L".log").c_str(), L"w", _SH_DENYWR);
-    Log("ViS Ultrawide Mod 0.3.5  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
+    Log("ViS Ultrawide Mod 0.4.0  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
         cfg.enabled, cfg.wideWorld, cfg.removePanel, cfg.worldHeight, cfg.maxAspect);
     cfg.debug = num(L"Ultrawide", L"Debug", 0);
     if (cfg.debug) AddVectoredExceptionHandler(1, LogCrash);

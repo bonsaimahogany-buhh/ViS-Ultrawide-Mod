@@ -1,7 +1,8 @@
-ViS Ultrawide Mod 0.3.5
+ViS Ultrawide Mod 0.4.0
 =======================
 Removes the black bars at the sides of "Village in the Shade" on ultrawide
 screens. The game shows more of the world instead of stretching the picture.
+It also adds two zoomed-out levels to the game's zoom key (2 on the keyboard).
 
 Made for the Steam version, Ver. 1.33 (build 27130486), on Windows.
 Tested at 21:9 (3440x1440) and 32:9 (5120x1440).
@@ -45,6 +46,9 @@ game.
                     1080. Higher should be sharper but slower. Untested.
   MaxAspect         Widest picture to show, for example 2.389 for 21:9 on a
                     32:9 screen. 0 = no limit. Untested.
+  ExtraZoom         Extra zoomed-out levels for the zoom key, separated by
+                    commas. Lower = farther out. The game's own levels are
+                    1.2, 1.35 and 1.5. 0 = no extra levels.
 
 
 OTHER MODS
@@ -59,6 +63,10 @@ KNOWN LIMITS
 ------------
 - The title and save screens keep their side bars. The bars hide stray artwork.
 - The end-of-day summary keeps side bars too, as its background is only 16:9.
+- Levels too far out for your screen's shape are skipped, as the game doesn't
+  load enough of the world for them. The limit is about 0.67 at 21:9 and 1.0
+  at 32:9, so 32:9 screens get one extra level by default instead of two.
+- The game goes back to its normal zoom after some cutscenes.
 - Icons and menus stay in the middle 16:9 part of the screen.
 - Moving the map as far left or right as it goes shows a plain strip.
 - Shops, videos and later areas have not all been checked.
@@ -92,7 +100,7 @@ version 3 or later. You may use, change and share it. If you share it, or a
 changed version, you must also offer its source code under the same licence.
 As an extra permission, it may be combined with Village in the Shade.
 It comes with no warranty. Full text: ViSUltrawide_LICENSE.txt.
-The source code is in ViSUltrawide-0.3.5-source.zip, offered in the same place
+The source code is in ViSUltrawide-0.4.0-source.zip, offered in the same place
 as this download.
 
 
