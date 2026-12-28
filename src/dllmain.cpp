@@ -445,12 +445,35 @@ uint8_t* FindDestructor(const char* typeName) {
 // between 2 and 0, farthest first. The game keeps seeing mode 0 for all of them: it indexes a table of
 // four values with the mode and scripts can read it, so a new mode number would not be safe.
 
-// The game keeps a limited area around the camera loaded. Past that the ground repeats at the sides, and
-// objects there can vanish and stay gone until the map is loaded again. At 1.0x the ground repeats every
-// 3.79 screen heights (measured: 3276 pixels at 0.6x on a 1440-pixel-high screen), so how far out is safe
-// depends on the screen's shape. The fraction leaves a little room for objects that stick out.
-constexpr float kGroundRepeat = 3.79f, kGroundUsable = 0.945f;
-bool ZoomFits(float zoom) { return TargetAspect() <= kGroundRepeat * kGroundUsable * zoom; }
+// HOW FAR OUT IS SAFE
+// The game keeps the map around the camera in two stores that wrap around. All sizes are in world
+// units; the view is 1080 / zoom high and as wide as the screen's shape makes it.
+//   Ground:  4096 wide. A wider view shows the ground repeating at the sides.
+//   Objects: 100 x 100 cells of 45, so 4500 wide. The game fills it 512 past each side of the view and
+//            only adds cells that come into that area. If the area is wider than the store, new cells
+//            overwrite ones that still count as loaded, so crops vanish and stay gone.
+// So OnLoadArea makes the margin smaller when needed. It can't go below 6 cells: the game switches
+// objects on within 6 cells of the view, and skips any that aren't loaded by then. That limits the view
+// to 3870, which fits the ground too. Without the hook the view has to leave room for the full margin.
+constexpr float kObjectsUsable = 98 * 45.0f; // two cells less, as the area is rounded outwards to whole cells
+constexpr float kLoadMargin = 512.0f, kLeastMargin = 6 * 45.0f;
+SafetyHookMid loadAreaHook;
+bool ZoomFits(float zoom) {
+    const float view = TargetAspect() * 1080.0f / zoom;
+    return view <= kObjectsUsable - 2 * (loadAreaHook ? kLeastMargin : kLoadMargin);
+}
+
+// Once per frame, before cells are added. xmm6 = area to load, as left, top, right, bottom.
+void OnLoadArea(SafetyHookContext& ctx) {
+    float* area = ctx.xmm6.f32;
+    for (int i = 0; i < 2; ++i) {
+        const float excess = area[i + 2] - area[i] - kObjectsUsable;
+        if (excess <= 0) continue;
+        const float trim = (std::min)(excess / 2, kLoadMargin - kLeastMargin);
+        area[i] += trim;
+        area[i + 2] -= trim;
+    }
+}
 
 // The added level the camera is at or moving to, or -1. Read from the camera, because the game also
 // changes the zoom itself, for example after cutscenes.
@@ -593,6 +616,11 @@ void Install() {
             backdropHooks.push_back(safetyhook::create_mid(place2 + 6, OnBackdropPlace));
         }
         Log("menu backdrops: %s", backdropHooks.empty() ? "off" : "on");
+    }
+    if (cfg.wideWorld) { // optional too
+        if (uint8_t* load = Find("load area", "66 0F 7F 75 C7 66 0F 7F 7D B7 4C 8D 45 C7 48 8D 55 B7 48 8B CF E8"))
+            loadAreaHook = safetyhook::create_mid(load, OnLoadArea);
+        Log("load area: %s", loadAreaHook ? "on" : "off");
     }
     if (!zoomLevels.empty() || cfg.keepZoom) { // optional too
         uint8_t* key     = Find("zoom key", "41 FF C0 B8 56 55 55 55 41 F7 E8 8B C2 C1 E8 1F 03 D0 8D 04 52 44 2B C0 44 89 87 70 02 00 00");
