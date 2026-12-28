@@ -21,7 +21,8 @@
 //   4. Cutscene strips, HUD shading and soft menu images are widened to reach the screen edges.
 //   5. The blurred picture of the world behind menus is taken and drawn at full width.
 // Another set adds something the game doesn't have:
-//   6. Extra zoomed-out levels for the zoom key. See EXTRA ZOOM LEVELS below.
+//   6. Extra zoomed-out levels for the zoom key, and the player's zoom level comes back after
+//      cutscenes. See EXTRA ZOOM LEVELS and KEEPING THE ZOOM below.
 // Icons, text, portraits and other artwork are never touched, so nothing looks stretched.
 //
 // COORDINATES
@@ -80,9 +81,12 @@ constexpr size_t kPanelAspect = 0x740, kPanelBuiltFor = 0x744;
 // Map camera: zoom mode (0 to 2 are the player's three levels, 3 is the close-up), and the moving zoom
 // value (start, current, target). A higher zoom value is closer.
 constexpr size_t kCamZoomMode = 0x270, kCamZoom = 0x278, kCamZoomTarget = 0x280;
+// Set by scripts: whether the camera follows the player, and whether the player may zoom. The last two
+// are the ends of a queue of scripted camera moves; the game leaves the zoom alone unless it is empty.
+constexpr size_t kCamFollows = 0x311, kCamMayZoom = 0x312, kCamQueue = 0x318, kCamQueueEnd = 0x320;
 
 // Defaults for everything that can be set in the .ini.
-struct Config { bool enabled = true, wideWorld = true, removePanel = true, extendShades = true; int debug = 0; int worldHeight = 0; float maxAspect = 0; } cfg;
+struct Config { bool enabled = true, wideWorld = true, removePanel = true, extendShades = true, keepZoom = true; int debug = 0; int worldHeight = 0; float maxAspect = 0; } cfg;
 
 FILE* logFile = nullptr;
 uint8_t** gfxGlobal = nullptr; // the game's global pointer to its graphics object
@@ -101,6 +105,10 @@ std::vector<SafetyHookMid> backdropHooks;
 std::vector<SafetyHookMid> zoomHooks;
 std::vector<float> zoomLevels; // the added zoom levels, farthest first
 int zoomLevel = -1;            // the added level in use, or -1 for one of the game's own
+struct ZoomChoice { int mode = -1, level = -1; } zoomChoice; // the player's last choice; mode -1 = none yet
+// Starts a zoom movement: value (start, current, target), current, new target, timing.
+void (*startZoom)(float*, float*, const float*, const void*) = nullptr;
+struct alignas(16) ZoomTiming { uint8_t time[16]; int easing; int pad; uint8_t curve[16]; double zero; } zoomTiming = {};
 bool inGame = false;    // true while the game's main task (and so its world view) exists
 float worldAspect = 0; // aspect the world buffers were created with; 0 until then
 
@@ -465,6 +473,7 @@ void OnZoomKey(SafetyHookContext& ctx) {
             if (ZoomFits(zoomLevels[i])) zoomLevel = int(i);
         ctx.r8 = 0;
     }
+    zoomChoice = { int(ctx.r8), zoomLevel };
     if (cfg.debug) Log("zoom key: mode %d target %.3f -> mode %d level %d", mode, target, int(ctx.r8), zoomLevel);
 }
 
@@ -484,6 +493,45 @@ void OnZoomRestore(SafetyHookContext& ctx) {
     const int mode = At<int>(reinterpret_cast<void*>(ctx.rcx - kCamZoom), kCamZoomMode);
     if (cfg.debug) Log("zoom restored: mode %d level %d", mode, zoomLevel);
     if (mode == 0 && zoomLevel >= 0) ctx.r8 = reinterpret_cast<uintptr_t>(&zoomLevels[zoomLevel]);
+}
+
+// KEEPING THE ZOOM
+// Story scenes set the zoom to 1.2x and leave it there. This puts the player's choice back once they
+// have control again. It only acts after control was lost: a zoom that a script sets while the player
+// walks around is part of the game and stays.
+
+// Runs every frame the camera is active, after the zoom key was looked up. rdi = map camera; rax = the
+// key's state, or null while the player's input is blocked.
+void OnZoomKeyCheck(SafetyHookContext& ctx) {
+    static bool lost = false;
+    static int steady = 0;
+    static ULONGLONG last = 0;
+    void* cam = reinterpret_cast<void*>(ctx.rdi);
+    const ULONGLONG now = GetTickCount64();
+    const bool gap = now - last > 250; // the camera was switched off for a while
+    last = now;
+    const bool control = ctx.rax && At<uint8_t>(cam, kCamFollows) && At<uint8_t>(cam, kCamMayZoom);
+    if (cfg.debug) {
+        static int before = -1;
+        const int state = (ctx.rax ? 1 : 0) | (At<uint8_t>(cam, kCamFollows) ? 2 : 0) | (At<uint8_t>(cam, kCamMayZoom) ? 4 : 0) | At<int>(cam, kCamZoomMode) << 4;
+        if (state != before || gap) Log("camera: input %d follows %d may zoom %d mode %d target %.3f%s", state & 1, state >> 1 & 1, state >> 2 & 1, state >> 4, At<float>(cam, kCamZoomTarget), gap ? " (after a gap)" : "");
+        before = state;
+    }
+    if (!control || gap) { lost = true; steady = 0; return; }
+    if (!lost || ++steady < 10) return; // a few frames, as scenes can hand control back and take it again
+    const int mode = At<int>(cam, kCamZoomMode);
+    if (mode < 0 || mode > 2 || At<void*>(cam, kCamQueue) != At<void*>(cam, kCamQueueEnd)) return; // close-up or scripted move: wait
+    lost = false;
+    if (zoomChoice.mode < 0) return;
+    static const float own[] = { 1.2f, 1.35f, 1.5f };
+    const bool added = zoomChoice.level >= 0 && ZoomFits(zoomLevels[zoomChoice.level]);
+    const float* want = added ? &zoomLevels[zoomChoice.level] : &own[zoomChoice.mode];
+    if (mode == zoomChoice.mode && Near(At<float>(cam, kCamZoomTarget), *want, 0.001f)) return;
+    if (cfg.debug) Log("zoom brought back: %.3f -> %.3f", At<float>(cam, kCamZoomTarget), *want);
+    zoomLevel = added ? zoomChoice.level : -1;
+    At<int>(cam, kCamZoomMode) = zoomChoice.mode;
+    float* zoom = &At<float>(cam, kCamZoom);
+    startZoom(zoom, zoom + 1, want, &zoomTiming);
 }
 
 // Address used by a 7-byte instruction such as "mov rax, [rip+x]" (3 bytes, then a 32-bit offset).
@@ -546,11 +594,21 @@ void Install() {
         }
         Log("menu backdrops: %s", backdropHooks.empty() ? "off" : "on");
     }
-    if (!zoomLevels.empty()) { // optional too
+    if (!zoomLevels.empty() || cfg.keepZoom) { // optional too
         uint8_t* key     = Find("zoom key", "41 FF C0 B8 56 55 55 55 41 F7 E8 8B C2 C1 E8 1F 03 D0 8D 04 52 44 2B C0 44 89 87 70 02 00 00");
         uint8_t* restore = Find("zoom restore", "48 83 EC 38 66 0F 6F 05 ?? ?? ?? ?? 4D 8B C8 89 91 70 02 00 00");
         uint8_t* closeUp = Find("close-up", "C7 81 70 02 00 00 03 00 00 00 48 8B 81 20 03 00 00 48 39 81 18 03 00 00");
         if (key && restore && closeUp) {
+            // The same function looks the key up first; the timing of the movement is copied from it too.
+            // This comes first, because the hooks below overwrite some of the code it reads.
+            uint8_t* check = cfg.keepZoom ? Find("zoom key check", "48 85 C0 74 32 80 B8 80 00 00 00 00 74 29 80 7D 0F 00") : nullptr;
+            if (check && key[0x49] == 0xE8 && key[-0x3A] == 0x66 && key[-0x27] == 0x66) {
+                startZoom = reinterpret_cast<decltype(startZoom)>(key + 0x4E + *reinterpret_cast<int32_t*>(key + 0x4A));
+                memcpy(zoomTiming.time, key - 0x32 + *reinterpret_cast<int32_t*>(key - 0x36), 16);
+                memcpy(zoomTiming.curve, key - 0x1F + *reinterpret_cast<int32_t*>(key - 0x23), 16);
+                zoomTiming.easing = 0x1B;
+                zoomHooks.push_back(safetyhook::create_mid(check, OnZoomKeyCheck));
+            }
             // key + 0x18 stores the new mode; key + 0x45 and restore + 0x3D are just before the call
             // that starts the movement, once r8 is set.
             zoomHooks.push_back(safetyhook::create_mid(key + 0x18, OnZoomKey));
@@ -559,7 +617,7 @@ void Install() {
             zoomHooks.push_back(safetyhook::create_mid(closeUp, OnCloseUp));
             for (auto& h : zoomHooks) if (!h) { zoomHooks.clear(); break; }
         }
-        Log("extra zoom levels: %s", zoomHooks.empty() ? "off" : "on");
+        Log("extra zoom levels: %s, keep zoom: %s", zoomHooks.empty() || zoomLevels.empty() ? "off" : "on", zoomHooks.empty() || !startZoom ? "off" : "on");
     }
 }
 
@@ -588,6 +646,7 @@ void Start(HMODULE self) {
     cfg.wideWorld   = num(L"Ultrawide", L"WideWorld", 1) != 0;
     cfg.removePanel = num(L"Ultrawide", L"RemoveBlackPanel", 1) != 0;
     cfg.extendShades = num(L"Ultrawide", L"ExtendShades", 1) != 0;
+    cfg.keepZoom = num(L"Ultrawide", L"KeepZoom", 1) != 0;
     cfg.worldHeight = num(L"Ultrawide", L"WorldHeight", 0);
     if (cfg.worldHeight < 0 || cfg.worldHeight > 4320) cfg.worldHeight = 0;
     wchar_t buf[32]; GetPrivateProfileStringW(L"Ultrawide", L"MaxAspect", L"0", buf, 32, ini.c_str());

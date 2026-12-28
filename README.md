@@ -6,7 +6,7 @@
 
 # ViS Ultrawide Mod
 
-Removes the black bars at the sides of *Village in the Shade* on ultrawide screens. It shows more of the world instead of stretching the picture. It also adds two zoomed-out levels to the zoom key (one at 32:9). Tested at 21:9 and 32:9 on the Steam version, Ver. 1.33.
+Removes the black bars at the sides of *Village in the Shade* on ultrawide screens. It shows more of the world instead of stretching the picture. It also adds two zoomed-out levels to the zoom key (one at 32:9) and brings your zoom level back after cutscenes. Tested at 21:9 and 32:9 on the Steam version, Ver. 1.33.
 
 Settings, known limits and troubleshooting are in [ViSUltrawide_README.txt](dist/ViSUltrawide_README.txt), which is also in the release zip.
 

@@ -49,6 +49,8 @@ game.
   ExtraZoom         Extra zoomed-out levels for the zoom key, separated by
                     commas. Lower = farther out. The game's own levels are
                     1.2, 1.35 and 1.5. 0 = no extra levels.
+  KeepZoom          Go back to your zoom level after cutscenes. The unmodded
+                    game stays at 1.2.
 
 
 OTHER MODS
@@ -66,7 +68,6 @@ KNOWN LIMITS
 - Levels too far out for your screen's shape are skipped, as the game doesn't
   load enough of the world for them. The limit is about 0.67 at 21:9 and 1.0
   at 32:9, so 32:9 screens get one extra level by default instead of two.
-- The game goes back to its normal zoom after some cutscenes.
 - Icons and menus stay in the middle 16:9 part of the screen.
 - Moving the map as far left or right as it goes shows a plain strip.
 - Shops, videos and later areas have not all been checked.
