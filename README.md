@@ -12,7 +12,7 @@ Settings, known limits and troubleshooting are in [ViSUltrawide_README.txt](dist
 
 ## Installation
 
-1. Download `ViSUltrawide-<version>.zip` from the [latest release](https://github.com/bonsaimahogany-buhh/ViS-Widescreen-Mod/releases/latest). The `-source` zip is only for people who want the code.
+1. Download `ViSUltrawide-<version>.zip` from the [latest release](https://github.com/bonsaimahogany-buhh/ViS-Ultrawide-Mod/releases/latest). The `-source` zip is only for people who want the code.
 2. Close the game.
 3. In Steam, right-click **Village in the Shade** and choose **Manage > Browse local files**.
 4. Extract everything in the zip into that folder, next to `village.exe`. If a `winmm.dll` is already there, stop: it belongs to another mod.
