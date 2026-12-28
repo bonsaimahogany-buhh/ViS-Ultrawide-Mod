@@ -24,9 +24,9 @@ try:
         if t: break
         time.sleep(1)
     say("connected", bool(t))
-    # Create captures/trigger (holding a frame count, default 1) to capture, captures/stop to end. Gives up after 9 minutes.
+    # Create captures/trigger (holding a frame count, default 1) to capture, captures/stop to end. Gives up after 90 minutes.
     TRIG, STOP = ROOT + r"\captures\trigger", ROOT + r"\captures\stop"; start = time.time()
-    while t and time.time() - start < 540 and not os.path.exists(STOP):
+    while t and time.time() - start < 5400 and not os.path.exists(STOP):
         m = t.ReceiveMessage(None)
         if m.type == rd.TargetControlMessageType.Disconnected: say("disconnected"); break
         if m.type == rd.TargetControlMessageType.NewCapture: say("capture", m.newCapture.path)

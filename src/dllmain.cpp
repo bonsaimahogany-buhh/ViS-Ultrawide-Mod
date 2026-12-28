@@ -35,6 +35,8 @@
 // Add Debug=1 to the .ini and open that screen. The log then lists each wide UI image with its
 // position and file name. If it is soft shading, add its name to IsSoftOverlay; if it is a bar that
 // starts at the left edge, add it to IsEdgeBar. Leave real artwork alone.
+// For effects that only last a moment, use Debug=2 instead and press F9 just before one starts: every
+// image drawn in the next 5 seconds is then logged.
 #include <Windows.h>
 #include <algorithm>
 #include <atomic>
@@ -75,7 +77,7 @@ constexpr size_t kSpriteTexture = 0x10, kSpriteVerts = 0xA8, kSpriteTexW = 0xC4,
 constexpr size_t kPanelAspect = 0x740, kPanelBuiltFor = 0x744;
 
 // Defaults for everything that can be set in the .ini.
-struct Config { bool enabled = true, wideWorld = true, removePanel = true, extendShades = true, debug = false; int worldHeight = 0; float maxAspect = 0; } cfg;
+struct Config { bool enabled = true, wideWorld = true, removePanel = true, extendShades = true; int debug = 0; int worldHeight = 0; float maxAspect = 0; } cfg;
 
 FILE* logFile = nullptr;
 uint8_t** gfxGlobal = nullptr; // the game's global pointer to its graphics object
@@ -228,10 +230,20 @@ std::string TextureName(void* sprite) {
     return name;
 }
 // Soft full-screen menu images that are drawn near their own size but hold no artwork to distort:
-// the dark menu border, its film grain, the Text Log's darkening, and the paint-splash masks the map is revealed through.
+// the dark menu border, its film grain, the Text Log's darkening, the paint-splash masks the map is
+// revealed through, and the red vignettes of the "rule broken" scene.
 bool IsSoftOverlay(const std::string& name) {
-    return name.starts_with("ui_0090_") || name.starts_with("ui_2120_") || name.starts_with("ui_0110_transition_");
+    return name.starts_with("ui_0090_") || name.starts_with("ui_2120_") || name.starts_with("ui_0110_transition_") || name.starts_with("fil_0100_");
 }
+
+// The "rule broken" scene (chains, for example when leaving the house at night) shakes copies of the
+// world picture. Its animation names this image as a stand-in, and the game swaps in the live world
+// picture when it draws. That picture is already wide, so left at 16:9 it would look squeezed;
+// widening it by the same factor puts it back at its true shape.
+bool IsWorldCopy(const std::string& name) { return cfg.wideWorld && name.starts_with("BG_horror01"); }
+
+// The chains in that scene. Each is placed so that its loose end is hidden past the edge of 16:9.
+bool IsChain(const std::string& name) { return name.starts_with("fil_0400_chain"); }
 
 // Bars that start at the left edge of the screen: key guides at the bottom, screen titles at the top.
 bool IsEdgeBar(const std::string& name) { return name.starts_with("ui_1140_") || name.starts_with("ui_5090_"); }
@@ -245,19 +257,44 @@ void LogSprite(void* sprite, const char* what, float l, float r, float t, float 
     if (seen.size() < 1000 && seen.insert(key).second) Log("%s (y %.0f) %s", key, t, TextureName(sprite).c_str());
 }
 
+// Debug=2 only: press F9 to record every image drawn in the next 5 seconds (up to 60,000).
+void LogEvery(void* sprite, const SpriteVertex* q, int count, int textureWidth) {
+    static std::atomic<ULONGLONG> until{0}; static std::atomic<int> left{0};
+    const ULONGLONG now = GetTickCount64();
+    if (now >= until) {
+        if (!(GetAsyncKeyState(VK_F9) & 0x8000)) return;
+        until = now + 5000; left = 60000; Log("recording");
+    }
+    if (left-- <= 0 || !logFile) return;
+    fprintf(logFile, "[%llu] '%s' TL %.0f,%.0f TR %.0f,%.0f BL %.0f,%.0f BR %.0f,%.0f u %.2f..%.2f v %.2f..%.2f texw %d n %d a %.2f\n",
+        now, TextureName(sprite).c_str(), q[0].x, q[0].y, q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y, q[0].u, q[1].u, q[0].v, q[2].v, textureWidth, count, q[0].color[3]);
+}
+
 // Decides what to do with one finished sprite:
-//   - covers the full 16:9 width and is a shade or soft overlay -> widen it about the centre
+//   - one of the chains of the "rule broken" scene              -> move it outwards, same size
+//   - covers the full 16:9 width and is a shade, a soft overlay
+//     or a copy of the world picture                            -> widen it about the centre
 //   - covers the full 16:9 width but is artwork                 -> leave it
 //   - a known bar that starts at the left edge                  -> extend its left end only
 //   - anything else                                             -> leave it
 // Corners are ordered TL TR BL BR; two-triangle quads repeat TR BL after them.
 void WidenShade(void* sprite, SpriteVertex* q, int count, int textureWidth) {
+    if (cfg.debug > 1) LogEvery(sprite, q, count, textureWidth);
     // Some animation frames are drawn flipped left to right (the mailbox's paper grain does this), so
     // never assume that corner 0 is on the left.
     const bool mirrored = q[0].x > q[1].x;
     const float l = std::min(q[0].x, q[1].x), r = std::max(q[0].x, q[1].x);
     if (cfg.debug && l <= 1.0f && r - l >= 300.0f && r < kDesignW - 1.0f && TextureName(sprite).starts_with("ui_"))
         LogSprite(sprite, q[0].u > 0.001f ? "left bar (u not 0)" : "left bar", l, r, q[0].y, q[2].y, q[0].u);
+    // Only long, tilted sprites can be chains (they are 400 to 1250 long), which keeps name lookups rare.
+    if (!Near(q[0].y, q[1].y) && std::hypot(q[2].x - q[0].x, q[2].y - q[0].y) >= 300.0f && IsChain(TextureName(sprite))) {
+        // Moving by the width gained on each side keeps the end hidden, without stretching the chain.
+        const float gained = (kDesignH * TargetAspect() - kDesignW) * 0.5f;
+        const float middle = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25f;
+        const float move = middle < kDesignW * 0.5f ? -gained : gained;
+        for (int i = 0; i < count; ++i) q[i].x += move;
+        return;
+    }
     if (!(l <= 1.0f && r - l >= 600.0f)) return; // the quick way out for nearly every sprite
     if (!Near(q[2].x, q[0].x) || !Near(q[3].x, q[1].x) || !Near(q[0].y, q[1].y) || !Near(q[2].y, q[3].y)) return; // rotated
     if (r < kDesignW - 1.0f) { // not full width: only thin title and key-guide bars that grow out of the left edge
@@ -275,7 +312,8 @@ void WidenShade(void* sprite, SpriteVertex* q, int count, int textureWidth) {
     }
     // Texture pixels across the sprite. Few of them over a wide sprite means a blown-up shade.
     const float texels = std::fabs(q[1].u - q[0].u) * float(textureWidth);
-    const bool shade = (r - l) >= texels * kMinShadeMagnification || IsSoftOverlay(TextureName(sprite));
+    const std::string name = TextureName(sprite);
+    const bool shade = (r - l) >= texels * kMinShadeMagnification || IsSoftOverlay(name) || IsWorldCopy(name);
     const float k = shade ? TargetAspect() / kDesignAspect : 1.0f;
     LogSprite(sprite, k > 1.0f ? (mirrored ? "mirrored shade widened" : "shade widened") : (mirrored ? "mirrored art left alone" : "art left alone"), l, r, q[0].y, q[2].y, texels);
     if (k > 1.0f) for (int i = 0; i < count; ++i) q[i].x = kDesignW * 0.5f + (q[i].x - kDesignW * 0.5f) * k;
@@ -464,9 +502,9 @@ void Start(HMODULE self) {
     wchar_t buf[32]; GetPrivateProfileStringW(L"Widescreen", L"MaxAspect", L"0", buf, 32, ini.c_str());
     cfg.maxAspect = float(_wtof(buf));
     logFile = _wfsopen((stem + L".log").c_str(), L"w", _SH_DENYWR);
-    Log("ViS Widescreen Mod 0.3.2  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
+    Log("ViS Widescreen Mod 0.3.3  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
         cfg.enabled, cfg.wideWorld, cfg.removePanel, cfg.worldHeight, cfg.maxAspect);
-    cfg.debug = num(L"Widescreen", L"Debug", 0) != 0;
+    cfg.debug = num(L"Widescreen", L"Debug", 0);
     if (cfg.debug) AddVectoredExceptionHandler(1, LogCrash);
     if (cfg.enabled) Install();
 }
