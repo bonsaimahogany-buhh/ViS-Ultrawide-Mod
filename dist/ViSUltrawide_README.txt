@@ -45,7 +45,7 @@ game.
   WorldHeight       Height in pixels the world is drawn at. 0 = the game's own
                     1080. Higher should be sharper but slower. Untested.
   MaxAspect         Widest picture to show, for example 2.389 for 21:9 on a
-                    32:9 screen. 0 = no limit. Untested.
+                    32:9 screen. 0 = no limit.
   ExtraZoom         Extra zoomed-out levels for the zoom key, separated by
                     commas. Lower = farther out. The game's own levels are
                     1.2, 1.35 and 1.5. 0 = no extra levels.
