@@ -188,17 +188,26 @@ void* __fastcall EndMainGame(void* task, unsigned flags) {
     return gameEndHook.fastcall<void*>(task, flags);
 }
 
+// Some screens, such as the end-of-day summary, turn the world off and show a solid 16:9 backdrop
+// instead. Without the world, the game's bright blue "nothing here" colour shows on both sides of it,
+// so the panel is closed again for as long as such a backdrop is on screen. Counts the panel draws
+// since a backdrop was last seen; a few are allowed, so one late frame can't let the blue flash.
+std::atomic<int> drawsSinceBackdrop{1000};
+constexpr int kBackdropGraceDraws = 3;
+
 // 3. Panel draw. Opened only during the game itself: the title and save menus have loose artwork
 //    outside 16:9 that the panel is there to hide. Non-16:9 panels are deliberate framing.
 void __fastcall DrawPanel(void* panel, void* a2, void* a3, void* a4) {
     static std::unordered_map<void*, float> openedTo; // panels we changed, and the shape we gave them
+    if (drawsSinceBackdrop < 1000) ++drawsSinceBackdrop;
+    const bool open = inGame && drawsSinceBackdrop > kBackdropGraceDraws;
     float& aspect = At<float>(panel, kPanelAspect);
     auto it = openedTo.find(panel);
     const bool ours = it != openedTo.end() && aspect == it->second;
     if (ours || Near(aspect, kDesignAspect, 0.001f)) {
         const float target = TargetAspect();
         // Slightly wider than the window, so no thin line of the panel shows at the edges.
-        const float want = inGame && target > kDesignAspect ? target + 0.01f : kDesignAspect;
+        const float want = open && target > kDesignAspect ? target + 0.01f : kDesignAspect;
         if (std::fabs(want - aspect) > 0.0005f) {
             aspect = want;
             At<float>(panel, kPanelBuiltFor) = 0; // makes the game rebuild the panel's shape
@@ -245,6 +254,9 @@ bool IsWorldCopy(const std::string& name) { return cfg.wideWorld && name.starts_
 // The chains in that scene. Each is placed so that its loose end is hidden past the edge of 16:9.
 bool IsChain(const std::string& name) { return name.starts_with("fil_0400_chain"); }
 
+// Solid full-screen backdrops (brown paper) used in place of the world. See drawsSinceBackdrop.
+bool IsBackdrop(const std::string& name) { return name.starts_with("ui_0100_"); }
+
 // Bars that start at the left edge of the screen: key guides at the bottom, screen titles at the top.
 bool IsEdgeBar(const std::string& name) { return name.starts_with("ui_1140_") || name.starts_with("ui_5090_"); }
 
@@ -274,6 +286,7 @@ void LogEvery(void* sprite, const SpriteVertex* q, int count, int textureWidth) 
 //   - one of the chains of the "rule broken" scene              -> move it outwards, same size
 //   - covers the full 16:9 width and is a shade, a soft overlay
 //     or a copy of the world picture                            -> widen it about the centre
+//   - is a solid backdrop shown instead of the world            -> leave it, and close the side panel
 //   - covers the full 16:9 width but is artwork                 -> leave it
 //   - a known bar that starts at the left edge                  -> extend its left end only
 //   - anything else                                             -> leave it
@@ -313,6 +326,7 @@ void WidenShade(void* sprite, SpriteVertex* q, int count, int textureWidth) {
     // Texture pixels across the sprite. Few of them over a wide sprite means a blown-up shade.
     const float texels = std::fabs(q[1].u - q[0].u) * float(textureWidth);
     const std::string name = TextureName(sprite);
+    if (q[0].color[3] > 0.99f && IsBackdrop(name)) drawsSinceBackdrop = 0; // only once fully faded in
     const bool shade = (r - l) >= texels * kMinShadeMagnification || IsSoftOverlay(name) || IsWorldCopy(name);
     const float k = shade ? TargetAspect() / kDesignAspect : 1.0f;
     LogSprite(sprite, k > 1.0f ? (mirrored ? "mirrored shade widened" : "shade widened") : (mirrored ? "mirrored art left alone" : "art left alone"), l, r, q[0].y, q[2].y, texels);
@@ -502,7 +516,7 @@ void Start(HMODULE self) {
     wchar_t buf[32]; GetPrivateProfileStringW(L"Widescreen", L"MaxAspect", L"0", buf, 32, ini.c_str());
     cfg.maxAspect = float(_wtof(buf));
     logFile = _wfsopen((stem + L".log").c_str(), L"w", _SH_DENYWR);
-    Log("ViS Widescreen Mod 0.3.3  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
+    Log("ViS Widescreen Mod 0.3.4  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
         cfg.enabled, cfg.wideWorld, cfg.removePanel, cfg.worldHeight, cfg.maxAspect);
     cfg.debug = num(L"Widescreen", L"Debug", 0);
     if (cfg.debug) AddVectoredExceptionHandler(1, LogCrash);

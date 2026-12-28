@@ -1,4 +1,4 @@
-ViS Widescreen Mod 0.3.3
+ViS Widescreen Mod 0.3.4
 ========================
 Removes the black bars at the sides of "Village in the Shade" on ultrawide
 screens. The game shows more of the world instead of stretching the picture.
@@ -55,6 +55,7 @@ may show the edges of an area.
 KNOWN LIMITS
 ------------
 - The title and save screens keep their side bars. The bars hide stray artwork.
+- The end-of-day summary keeps side bars too, as its background is only 16:9.
 - Icons and menus stay in the middle 16:9 part of the screen.
 - Moving the map as far left or right as it goes shows a plain strip.
 - Shops, videos and later areas have not all been checked.
@@ -86,7 +87,7 @@ version 3 or later. You may use, change and share it. If you share it, or a
 changed version, you must also offer its source code under the same licence.
 As an extra permission, it may be combined with Village in the Shade.
 It comes with no warranty. Full text: ViSWidescreen_LICENSE.txt.
-The source code is in ViSWidescreen-0.3.3-source.zip, offered in the same place
+The source code is in ViSWidescreen-0.3.4-source.zip, offered in the same place
 as this download.
 
 
