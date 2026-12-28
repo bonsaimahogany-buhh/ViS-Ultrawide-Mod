@@ -1,5 +1,5 @@
-ViS Widescreen Mod 0.3.4
-========================
+ViS Ultrawide Mod 0.3.5
+=======================
 Removes the black bars at the sides of "Village in the Shade" on ultrawide
 screens. The game shows more of the world instead of stretching the picture.
 
@@ -15,23 +15,26 @@ INSTALL
    If a winmm.dll is already there, stop: it belongs to another mod.
 4. Start the game and pick your screen's resolution in its settings.
 
+Updating from 0.3.4 or older: the mod used to be called ViS Widescreen Mod.
+Delete every file starting with ViSWidescreen, or this version won't turn on.
+
 
 UNINSTALL
 ---------
 Close the game and delete these files from the game folder:
   winmm.dll   (leave it if another .asi mod needs it)
-  ViSWidescreen.asi
-  ViSWidescreen.ini
-  ViSWidescreen.log
-  ViSWidescreen_README.txt
-  ViSWidescreen_LICENSE.txt
-  ViSWidescreen_THIRDPARTY.txt
+  ViSUltrawide.asi
+  ViSUltrawide.ini
+  ViSUltrawide.log
+  ViSUltrawide_README.txt
+  ViSUltrawide_LICENSE.txt
+  ViSUltrawide_THIRDPARTY.txt
 No game files are changed, and the mod never touches your saves.
 
 
 SETTINGS
 --------
-Open ViSWidescreen.ini in Notepad. Changes apply the next time you start the
+Open ViSUltrawide.ini in Notepad. Changes apply the next time you start the
 game.
 
   Enabled           1 = on, 0 = off.
@@ -63,10 +66,12 @@ KNOWN LIMITS
 
 IF SOMETHING GOES WRONG
 -----------------------
-- Look at ViSWidescreen.log in the game folder. If there is no such file, the
+- Look at ViSUltrawide.log in the game folder. If there is no such file, the
   mod isn't being loaded: check that winmm.dll is next to village.exe.
 - "This game version isn't supported" means a game update changed something the
   mod needs. The game then runs as if the mod weren't there.
+- If the log mentions ViSWidescreen.asi, delete that file. It is an older
+  version of this mod.
 - When reporting a problem, include the log and a screenshot. Copy the log
   before restarting the game, because each start replaces it.
 
@@ -81,13 +86,13 @@ Together with Canopy:
 
 LICENCE
 -------
-Copyright (c) 2026 ViS Widescreen Mod contributors
-ViSWidescreen.asi is free software under the GNU General Public License,
+Copyright (c) 2026 ViS Ultrawide Mod contributors
+ViSUltrawide.asi is free software under the GNU General Public License,
 version 3 or later. You may use, change and share it. If you share it, or a
 changed version, you must also offer its source code under the same licence.
 As an extra permission, it may be combined with Village in the Shade.
-It comes with no warranty. Full text: ViSWidescreen_LICENSE.txt.
-The source code is in ViSWidescreen-0.3.4-source.zip, offered in the same place
+It comes with no warranty. Full text: ViSUltrawide_LICENSE.txt.
+The source code is in ViSUltrawide-0.3.5-source.zip, offered in the same place
 as this download.
 
 
@@ -95,5 +100,5 @@ CREDITS
 -------
 winmm.dll is Ultimate ASI Loader v10.1.4 by ThirteenAG, renamed.
 The mod also uses SafetyHook by cursey and Zydis by Florian Bernd and Joel
-Hoener. Their licences are in ViSWidescreen_THIRDPARTY.txt.
+Hoener. Their licences are in ViSUltrawide_THIRDPARTY.txt.
 This is an unofficial mod, not connected to Nippon Ichi Software or NIS America.

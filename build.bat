@@ -1,5 +1,5 @@
 @echo off
-rem Builds build\ViSWidescreen.asi. Needs Visual Studio with C++ tools, and SafetyHook v0.8.0:
+rem Builds build\ViSUltrawide.asi. Needs Visual Studio with C++ tools, and SafetyHook v0.8.0:
 rem unpack safetyhook-amalgamated-zydis.zip from github.com/cursey/safetyhook/releases into the folder below.
 setlocal
 cd /d "%~dp0"
@@ -13,5 +13,5 @@ rem Zydis and SafetyHook rarely change, so they are only compiled once. Delete b
 if not exist build\Zydis.obj cl %OPT% /c /w /TC "%SH%\Zydis.c" || exit /b 1
 if not exist build\safetyhook.obj cl %OPT% /c /w /EHsc /std:c++latest "%SH%\safetyhook.cpp" || exit /b 1
 cl %OPT% /c /W4 /external:W0 /external:I"%SH%" /EHsc /std:c++latest src\dllmain.cpp || exit /b 1
-link /nologo /MAP:"build\ViSWidescreen.map" /DLL /OUT:"build\ViSWidescreen.asi" build\dllmain.obj build\safetyhook.obj build\Zydis.obj user32.lib || exit /b 1
-echo Built build\ViSWidescreen.asi
+link /nologo /MAP:"build\ViSUltrawide.map" /DLL /OUT:"build\ViSUltrawide.asi" build\dllmain.obj build\safetyhook.obj build\Zydis.obj user32.lib || exit /b 1
+echo Built build\ViSUltrawide.asi

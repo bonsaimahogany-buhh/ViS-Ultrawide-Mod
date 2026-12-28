@@ -4,15 +4,15 @@
 >
 > It has been tested in the game, but not in every area or on every setup. It changes the game's code in memory while it runs. The full source is here if you want to check it before installing.
 
-# ViS Widescreen Mod
+# ViS Ultrawide Mod
 
 Removes the black bars at the sides of *Village in the Shade* on ultrawide screens. It shows more of the world instead of stretching the picture. Tested at 21:9 and 32:9 on the Steam version, Ver. 1.33.
 
-Settings, known limits and troubleshooting are in [ViSWidescreen_README.txt](dist/ViSWidescreen_README.txt), which is also in the release zip.
+Settings, known limits and troubleshooting are in [ViSUltrawide_README.txt](dist/ViSUltrawide_README.txt), which is also in the release zip.
 
 ## Installation
 
-1. Download `ViSWidescreen-<version>.zip` from the [latest release](https://github.com/bonsaimahogany-buhh/ViS-Widescreen-Mod/releases/latest). The `-source` zip is only for people who want the code.
+1. Download `ViSUltrawide-<version>.zip` from the [latest release](https://github.com/bonsaimahogany-buhh/ViS-Widescreen-Mod/releases/latest). The `-source` zip is only for people who want the code.
 2. Close the game.
 3. In Steam, right-click **Village in the Shade** and choose **Manage > Browse local files**.
 4. Extract everything in the zip into that folder, next to `village.exe`. If a `winmm.dll` is already there, stop: it belongs to another mod.
@@ -22,9 +22,11 @@ The title and save screens keep their side bars on purpose, so load a save to se
 
 **Other mods:** it works alongside the Canopy mod loader (tested with Bubble Canopy for 1.33). Individual Canopy mods haven't been tested.
 
-**Updating:** close the game and extract the new zip over the old files. This resets `ViSWidescreen.ini`, so keep a copy if you've changed any settings.
+**Updating:** close the game and extract the new zip over the old files. This resets `ViSUltrawide.ini`, so keep a copy if you've changed any settings.
 
-**Uninstalling:** close the game and delete `winmm.dll` and every file starting with `ViSWidescreen` from the game folder. Keep `winmm.dll` if another `.asi` mod needs it. No game files are changed.
+Versions up to 0.3.4 were called ViS Widescreen Mod. When updating from one, delete every file starting with `ViSWidescreen` first, or the new version won't turn on.
+
+**Uninstalling:** close the game and delete `winmm.dll` and every file starting with `ViSUltrawide` from the game folder. Keep `winmm.dll` if another `.asi` mod needs it. No game files are changed.
 
 ## Building
 
@@ -37,7 +39,7 @@ You need Visual Studio with the C++ tools, and these two downloads unpacked unde
 
 | Script | What it does |
 |---|---|
-| `build.bat` | Builds `build\ViSWidescreen.asi` |
+| `build.bat` | Builds `build\ViSUltrawide.asi` |
 | `install.ps1` | Copies the mod into the game folder; `-Uninstall` removes it. It finds the game through Steam; pass `-Game "<folder>"` if that fails |
 | `package.ps1` | Builds the mod and makes the release and source zips in `release\` |
 | `tools\` | Test launcher, stretch check and RenderDoc scripts used to study the game |
@@ -46,10 +48,10 @@ How the mod works, and what to do after a game update, is explained at the top o
 
 ## Licence
 
-Copyright (c) 2026 ViS Widescreen Mod contributors. Licensed under the [GNU General Public License](LICENSE), version 3 or later, with an additional permission to combine the mod with *Village in the Shade* (see the top of [src/dllmain.cpp](src/dllmain.cpp)).
+Copyright (c) 2026 ViS Ultrawide Mod contributors. Licensed under the [GNU General Public License](LICENSE), version 3 or later, with an additional permission to combine the mod with *Village in the Shade* (see the top of [src/dllmain.cpp](src/dllmain.cpp)).
 
 Anyone who shares the built mod must also make its source available, so publish both zips from `release\` together.
 
 ## Credits
 
-Uses [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader), [SafetyHook](https://github.com/cursey/safetyhook) and [Zydis](https://github.com/zyantific/zydis). Their licences are in [ViSWidescreen_THIRDPARTY.txt](dist/ViSWidescreen_THIRDPARTY.txt). This is an unofficial mod, not connected to Nippon Ichi Software or NIS America.
+Uses [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader), [SafetyHook](https://github.com/cursey/safetyhook) and [Zydis](https://github.com/zyantific/zydis). Their licences are in [ViSUltrawide_THIRDPARTY.txt](dist/ViSUltrawide_THIRDPARTY.txt). This is an unofficial mod, not connected to Nippon Ichi Software or NIS America.

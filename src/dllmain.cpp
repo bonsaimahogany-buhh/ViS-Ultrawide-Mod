@@ -1,7 +1,7 @@
-// ViS Widescreen Mod - removes the 16:9 black bars from Village in the Shade without stretching.
+// ViS Ultrawide Mod - removes the 16:9 black bars from Village in the Shade without stretching.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (c) 2026 ViS Widescreen Mod contributors
+// Copyright (c) 2026 ViS Ultrawide Mod contributors
 // This program is free software: you can redistribute it and/or modify it under the terms of the GNU
 // General Public License as published by the Free Software Foundation, either version 3 of the License,
 // or (at your option) any later version. It comes with ABSOLUTELY NO WARRANTY. See the LICENSE file.
@@ -507,19 +507,25 @@ void Start(HMODULE self) {
     std::wstring stem(path); stem.resize(stem.find_last_of(L'.'));
     const std::wstring ini = stem + L".ini";
     auto num = [&](const wchar_t* sec, const wchar_t* key, int def) { return int(GetPrivateProfileIntW(sec, key, def, ini.c_str())); };
-    cfg.enabled     = num(L"Widescreen", L"Enabled", 1) != 0;
-    cfg.wideWorld   = num(L"Widescreen", L"WideWorld", 1) != 0;
-    cfg.removePanel = num(L"Widescreen", L"RemoveBlackPanel", 1) != 0;
-    cfg.extendShades = num(L"Widescreen", L"ExtendShades", 1) != 0;
-    cfg.worldHeight = num(L"Widescreen", L"WorldHeight", 0);
+    cfg.enabled     = num(L"Ultrawide", L"Enabled", 1) != 0;
+    cfg.wideWorld   = num(L"Ultrawide", L"WideWorld", 1) != 0;
+    cfg.removePanel = num(L"Ultrawide", L"RemoveBlackPanel", 1) != 0;
+    cfg.extendShades = num(L"Ultrawide", L"ExtendShades", 1) != 0;
+    cfg.worldHeight = num(L"Ultrawide", L"WorldHeight", 0);
     if (cfg.worldHeight < 0 || cfg.worldHeight > 4320) cfg.worldHeight = 0;
-    wchar_t buf[32]; GetPrivateProfileStringW(L"Widescreen", L"MaxAspect", L"0", buf, 32, ini.c_str());
+    wchar_t buf[32]; GetPrivateProfileStringW(L"Ultrawide", L"MaxAspect", L"0", buf, 32, ini.c_str());
     cfg.maxAspect = float(_wtof(buf));
     logFile = _wfsopen((stem + L".log").c_str(), L"w", _SH_DENYWR);
-    Log("ViS Widescreen Mod 0.3.4  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
+    Log("ViS Ultrawide Mod 0.3.5  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
         cfg.enabled, cfg.wideWorld, cfg.removePanel, cfg.worldHeight, cfg.maxAspect);
-    cfg.debug = num(L"Widescreen", L"Debug", 0);
+    cfg.debug = num(L"Ultrawide", L"Debug", 0);
     if (cfg.debug) AddVectoredExceptionHandler(1, LogCrash);
+    // Up to 0.3.4 the mod was called ViSWidescreen. Two copies would patch the same code, so leave it to the old one.
+    const std::wstring old = stem.substr(0, stem.find_last_of(L'\\') + 1) + L"ViSWidescreen.asi";
+    if (GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        Log("ViSWidescreen.asi, this mod's old name, is still in the folder. Delete it to use this version.");
+        return;
+    }
     if (cfg.enabled) Install();
 }
 

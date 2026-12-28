@@ -6,5 +6,5 @@ if ($p) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(10000)) { throw "G
 Start-Process "steam://rungameid/3934250"
 for ($i = 0; $i -lt 30 -and -not (Get-Process village -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
 Start-Sleep 8
-Get-Content "$game\ViSWidescreen.log"
+Get-Content "$game\ViSUltrawide.log"
 if (-not (Get-Process village -ErrorAction SilentlyContinue)) { "GAME IS NOT RUNNING" }

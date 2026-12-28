@@ -1,4 +1,4 @@
-﻿Licences of the third-party software included in ViS Widescreen Mod.
+﻿Licences of the third-party software included in ViS Ultrawide Mod.
 
 ==============================================================================
 Ultimate ASI Loader (winmm.dll) - github.com/ThirteenAG/Ultimate-ASI-Loader
@@ -26,7 +26,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-SafetyHook (inside ViSWidescreen.asi) - github.com/cursey/safetyhook
+SafetyHook (inside ViSUltrawide.asi) - github.com/cursey/safetyhook
 ==============================================================================
 Boost Software License - Version 1.0 - August 17th, 2003
 
@@ -53,7 +53,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Zydis (inside ViSWidescreen.asi) - github.com/zyantific/zydis
+Zydis (inside ViSUltrawide.asi) - github.com/zyantific/zydis
 ==============================================================================
 The MIT License (MIT)
 
