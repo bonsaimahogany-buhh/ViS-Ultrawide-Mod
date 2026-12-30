@@ -19,7 +19,8 @@
 //
 // Two more hooks tidy up the UI, which the game lays out for 16:9:
 //   4. Cutscene strips, HUD shading and soft menu images are widened to reach the screen edges.
-//   5. The blurred picture of the world behind menus is taken and drawn at full width.
+//   5. The blurred picture of the world behind menus is taken and drawn at full width,
+//      and so is the dark band behind the word "Pause".
 // Another set adds something the game doesn't have:
 //   6. Extra zoomed-out levels for the zoom key, and the player's zoom level comes back after
 //      cutscenes. See EXTRA ZOOM LEVELS and KEEPING THE ZOOM below.
@@ -102,6 +103,7 @@ std::unordered_map<void*, SizeRecord> sizes; // by buffer description; render th
 std::vector<SafetyHookMid> quadHooks;
 SafetyHookMid tiledHook, singleHook;
 std::vector<SafetyHookMid> backdropHooks;
+SafetyHookMid pauseHook;
 std::vector<SafetyHookMid> zoomHooks;
 std::vector<float> zoomLevels; // the added zoom levels, farthest first
 int zoomLevel = -1;            // the added level in use, or -1 for one of the game's own
@@ -267,6 +269,10 @@ bool IsSoftOverlay(const std::string& name) {
 // widening it by the same factor puts it back at its true shape.
 bool IsWorldCopy(const std::string& name) { return cfg.wideWorld && name.starts_with("BG_horror01"); }
 
+// Fog layers laid over some places in bad weather, such as outside the tunnels in the south-east.
+// They are drawn off-centre: one end is already far outside 16:9, the other stops at or near its edge.
+bool IsFog(const std::string& name) { return name.starts_with("fil_0020_0"); }
+
 // The chains in that scene. Each is placed so that its loose end is hidden past the edge of 16:9.
 bool IsChain(const std::string& name) { return name.starts_with("fil_0400_chain"); }
 
@@ -300,6 +306,7 @@ void LogEvery(void* sprite, const SpriteVertex* q, int count, int textureWidth) 
 
 // Decides what to do with one finished sprite:
 //   - one of the chains of the "rule broken" scene              -> move it outwards, same size
+//   - a full-width fog layer that ends near either edge            -> carry that end on to the window's edge
 //   - covers the full 16:9 width and is a shade, a soft overlay
 //     or a copy of the world picture                            -> widen it about the centre
 //   - is a solid backdrop shown instead of the world            -> leave it, and close the side panel
@@ -324,8 +331,19 @@ void WidenShade(void* sprite, SpriteVertex* q, int count, int textureWidth) {
         for (int i = 0; i < count; ++i) q[i].x += move;
         return;
     }
-    if (!(l <= 1.0f && r - l >= 600.0f)) return; // the quick way out for nearly every sprite
+    if (r - l < 600.0f || (l > 1.0f && r < kDesignW - 1.0f)) return; // the quick way out for nearly every sprite
     if (!Near(q[2].x, q[0].x) || !Near(q[3].x, q[1].x) || !Near(q[0].y, q[1].y) || !Near(q[2].y, q[3].y)) return; // rotated
+    if (r - l >= kDesignW && IsFog(TextureName(sprite))) { // narrower ones are loose patches of fog, fine as they are
+        // Widening about the centre would pull in ends that are already far enough out, so each end is
+        // moved on its own, and only outwards. Fog has no shapes in it that the change could distort.
+        const float gained = (kDesignH * TargetAspect() - kDesignW) * 0.5f;
+        const float newL = l <= 1.0f ? std::min(l, -gained) : l;
+        const float newR = r >= kDesignW - 1.0f ? std::max(r, kDesignW + gained) : r;
+        LogSprite(sprite, "fog", l, r, q[0].y, q[2].y, float(textureWidth));
+        for (int i = 0; i < count; ++i) q[i].x = Near(q[i].x, l) ? newL : newR;
+        return;
+    }
+    if (l > 1.0f) return;
     if (r < kDesignW - 1.0f) { // not full width: only thin title and key-guide bars that grow out of the left edge
         // Limits measured from the real bars: the key guide is 64 tall and starts at x -10; the Text
         // Log's title is 128 tall and slides in from about x -130.
@@ -381,6 +399,15 @@ const Rect& FullRect() {
 // Crop: the 16:9 rectangle has just been loaded into xmm0. Place: rax has just been pointed at it.
 void OnBackdropCrop(SafetyHookContext& ctx) { if (inGame) std::memcpy(&ctx.xmm0, &FullRect(), sizeof(Rect)); }
 void OnBackdropPlace(SafetyHookContext& ctx) { if (inGame) { ctx.rax = reinterpret_cast<uintptr_t>(&FullRect()); } }
+
+// 5b. The dark band behind the word "Pause". Its rectangle has just been finished in xmm6 (left, top,
+//    right, bottom) and the text is centred in it, so growing both ends equally keeps the text in place.
+void OnPauseBand(SafetyHookContext& ctx) {
+    Rect r; std::memcpy(&r, &ctx.xmm6, sizeof r);
+    if (!inGame || !Near(r.l, 0.0f) || !Near(r.r, kDesignW, 0.5f)) return;
+    r.l = FullRect().l; r.r = FullRect().r;
+    std::memcpy(&ctx.xmm6, &r, sizeof r);
+}
 
 // Returns the single match for a signature, or null if it is missing or ambiguous.
 // Signatures are hex bytes; "??" matches any byte and stands for addresses that change per build.
@@ -616,6 +643,10 @@ void Install() {
             backdropHooks.push_back(safetyhook::create_mid(place2 + 6, OnBackdropPlace));
         }
         Log("menu backdrops: %s", backdropHooks.empty() ? "off" : "on");
+        // +40 is the last step, which stores the finished rectangle.
+        if (uint8_t* pause = Find("pause band", "F3 0F 58 DB F3 0F 58 D3 F3 41 0F 58 D2 0F 10 B5 B0 07 00 00 0F C6 F6 D2 F3 0F 10 F4 0F C6 F6 27 F3 0F 10 F2 0F C6 F6 39 0F 11 B5 B0 07 00 00"))
+            pauseHook = safetyhook::create_mid(pause + 40, OnPauseBand);
+        Log("pause band: %s", pauseHook ? "on" : "off");
     }
     if (cfg.wideWorld) { // optional too
         if (uint8_t* load = Find("load area", "66 0F 7F 75 C7 66 0F 7F 7D B7 4C 8D 45 C7 48 8D 55 B7 48 8B CF E8"))
@@ -688,7 +719,7 @@ void Start(HMODULE self) {
     }
     std::sort(zoomLevels.begin(), zoomLevels.end());
     logFile = _wfsopen((stem + L".log").c_str(), L"w", _SH_DENYWR);
-    Log("ViS Ultrawide Mod 0.4.0  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
+    Log("ViS Ultrawide Mod 0.4.1  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
         cfg.enabled, cfg.wideWorld, cfg.removePanel, cfg.worldHeight, cfg.maxAspect);
     cfg.debug = num(L"Ultrawide", L"Debug", 0);
     if (cfg.debug) AddVectoredExceptionHandler(1, LogCrash);

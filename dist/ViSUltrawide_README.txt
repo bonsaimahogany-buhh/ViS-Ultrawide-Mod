@@ -1,4 +1,4 @@
-ViS Ultrawide Mod 0.4.0
+ViS Ultrawide Mod 0.4.1
 =======================
 Removes the black bars at the sides of "Village in the Shade" on ultrawide
 screens. The game shows more of the world instead of stretching the picture.
@@ -101,7 +101,7 @@ version 3 or later. You may use, change and share it. If you share it, or a
 changed version, you must also offer its source code under the same licence.
 As an extra permission, it may be combined with Village in the Shade.
 It comes with no warranty. Full text: ViSUltrawide_LICENSE.txt.
-The source code is in ViSUltrawide-0.4.0-source.zip, offered in the same place
+The source code is in ViSUltrawide-0.4.1-source.zip, offered in the same place
 as this download.
 
 
