@@ -20,7 +20,7 @@
 // Two more hooks tidy up the UI, which the game lays out for 16:9:
 //   4. Cutscene strips, HUD shading and soft menu images are widened to reach the screen edges.
 //   5. The blurred picture of the world behind menus is taken and drawn at full width,
-//      and so is the dark band behind the word "Pause".
+//      and so are the band behind the word "Pause" and the flash of a thunderstorm.
 // Another set adds something the game doesn't have:
 //   6. Extra zoomed-out levels for the zoom key, and the player's zoom level comes back after
 //      cutscenes. See EXTRA ZOOM LEVELS and KEEPING THE ZOOM below.
@@ -103,7 +103,7 @@ std::unordered_map<void*, SizeRecord> sizes; // by buffer description; render th
 std::vector<SafetyHookMid> quadHooks;
 SafetyHookMid tiledHook, singleHook;
 std::vector<SafetyHookMid> backdropHooks;
-SafetyHookMid pauseHook;
+SafetyHookMid pauseHook, lightningHook;
 std::vector<SafetyHookMid> zoomHooks;
 std::vector<float> zoomLevels; // the added zoom levels, farthest first
 int zoomLevel = -1;            // the added level in use, or -1 for one of the game's own
@@ -409,6 +409,16 @@ void OnPauseBand(SafetyHookContext& ctx) {
     std::memcpy(&ctx.xmm6, &r, sizeof r);
 }
 
+// 5c. The white flash of a thunderstorm. The game creates it at the left edge of 16:9 at normal size,
+//     with its position in xmm3 and its scale in xmm5. It is a plain flash, so it can be scaled to fit.
+void OnLightning(SafetyHookContext& ctx) {
+    if (!inGame) return;
+    const Rect& full = FullRect();
+    ctx.xmm3.f32[0] = full.l;
+    ctx.xmm5.f32[0] = (full.r - full.l) / kDesignW;
+    if (cfg.debug) Log("lightning");
+}
+
 // Returns the single match for a signature, or null if it is missing or ambiguous.
 // Signatures are hex bytes; "??" matches any byte and stands for addresses that change per build.
 uint8_t* Find(const char* name, const char* sig) {
@@ -647,6 +657,11 @@ void Install() {
         if (uint8_t* pause = Find("pause band", "F3 0F 58 DB F3 0F 58 D3 F3 41 0F 58 D2 0F 10 B5 B0 07 00 00 0F C6 F6 D2 F3 0F 10 F4 0F C6 F6 27 F3 0F 10 F2 0F C6 F6 39 0F 11 B5 B0 07 00 00"))
             pauseHook = safetyhook::create_mid(pause + 40, OnPauseBand);
         Log("pause band: %s", pauseHook ? "on" : "off");
+        // +7 is before the position and scale are stored. The end of the signature is the flash's own
+        // animation (599h, sequence 3Ch), which is what makes this place unique.
+        if (uint8_t* flash = Find("lightning", "C7 45 50 02 00 00 00 C7 45 30 FF FF FF FF 0F 29 5C 24 60 0F 29 64 24 70 0F 29 6D 80 0F 28 45 30 0F 29 45 90 0F 29 75 A0 0F 28 45 50 0F 29 45 B0 48 8D 45 C0 48 89 44 24 28 48 8D 44 24 60 48 89 44 24 20 BA 07 00 00 00 41 B9 3C 00 00 00 41 B8 99 05 00 00"))
+            lightningHook = safetyhook::create_mid(flash + 7, OnLightning);
+        Log("lightning: %s", lightningHook ? "on" : "off");
     }
     if (cfg.wideWorld) { // optional too
         if (uint8_t* load = Find("load area", "66 0F 7F 75 C7 66 0F 7F 7D B7 4C 8D 45 C7 48 8D 55 B7 48 8B CF E8"))
@@ -719,7 +734,7 @@ void Start(HMODULE self) {
     }
     std::sort(zoomLevels.begin(), zoomLevels.end());
     logFile = _wfsopen((stem + L".log").c_str(), L"w", _SH_DENYWR);
-    Log("ViS Ultrawide Mod 0.4.1  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
+    Log("ViS Ultrawide Mod 0.4.2  enabled=%d wideWorld=%d removePanel=%d worldHeight=%d maxAspect=%.3f",
         cfg.enabled, cfg.wideWorld, cfg.removePanel, cfg.worldHeight, cfg.maxAspect);
     cfg.debug = num(L"Ultrawide", L"Debug", 0);
     if (cfg.debug) AddVectoredExceptionHandler(1, LogCrash);
