@@ -42,7 +42,7 @@ You need Visual Studio with the C++ tools, and these two downloads unpacked unde
 | `build.bat` | Builds `build\ViSUltrawide.asi` |
 | `install.ps1` | Copies the mod into the game folder; `-Uninstall` removes it. It finds the game through Steam; pass `-Game "<folder>"` if that fails |
 | `package.ps1` | Builds the mod and makes the release and source zips in `release\` |
-| `tools\` | Test launcher, stretch check and RenderDoc scripts used to study the game |
+| `tools\` | Test launcher, stretch check and RenderDoc scripts used to study the game, and `effect_sweep\`, which switches on the game's screen effects to check that they reach both edges |
 
 How the mod works, and what to do after a game update, is explained at the top of [src/dllmain.cpp](src/dllmain.cpp).
 

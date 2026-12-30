@@ -304,8 +304,48 @@ void LogEvery(void* sprite, const SpriteVertex* q, int count, int textureWidth) 
         now, TextureName(sprite).c_str(), q[0].x, q[0].y, q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y, q[0].u, q[1].u, q[0].v, q[2].v, textureWidth, count, q[0].color[3]);
 }
 
+// The coloured frame of the body change scenes has a plain bar along each side of the 16:9 screen. The
+// left and right ones are narrow, and the top and bottom ones are the same bar turned on its side, so
+// the full-width test further down never sees them.
+bool IsBorderBar(const SpriteVertex* q) {
+    const auto [l, r] = std::minmax({q[0].x, q[1].x, q[2].x, q[3].x});
+    if (l > 1.0f && r < kDesignW - 1.0f) return false;
+    const auto [t, b] = std::minmax({q[0].y, q[1].y, q[2].y, q[3].y});
+    const bool side = b - t >= kDesignH && r - l < 300.0f;
+    const bool turned = r - l >= kDesignW && b - t < 300.0f && Near(q[0].x, q[1].x) && Near(q[2].x, q[3].x);
+    return side || turned;
+}
+
+// The game already fits some filters to the width of the window itself: the horror, dream and damage
+// shading. Widening those again would push their dark edges off the screen, so these two work out what is
+// still missing: move the image first, then widen it by k about the centre.
+//   - Most are fitted about the centre, some of them gradually. They only need the rest of the width.
+//   - The damage flash is fitted from the top left corner, so it has the right size in the wrong place.
+// Both go by the image's own shape, because MaxAspect can make our picture narrower than the window.
+struct Fit { float k = 1.0f, move = 0.0f; };
+Fit ShadeFit(float l, float r, float height) {
+    const float k = TargetAspect() / kDesignAspect, middle = (l + r) * 0.5f;
+    if (height < kDesignH * 0.9f) return {k, 0.0f}; // a strip: its shape says nothing about its width
+    const float missing = std::clamp(k / ((r - l) / height / kDesignAspect), 1.0f, std::max(k, 1.0f));
+    return {missing, middle > kDesignW * 0.5f + 100.0f ? kDesignW * 0.5f - middle : 0.0f};
+}
+Fit BarFit(const SpriteVertex* q) {
+    const auto [l, r] = std::minmax({q[0].x, q[1].x, q[2].x, q[3].x});
+    const auto [t, b] = std::minmax({q[0].y, q[1].y, q[2].y, q[3].y});
+    const bool side = b - t > r - l;
+    const float usual = side ? 124.0f / 1286.0f : 1930.0f / 124.0f; // width to height when drawn for 16:9
+    const float fitted = (r - l) / (b - t) / usual;                 // how much wider the game has made it
+    if (fitted < 1.1f) return {TargetAspect() / kDesignAspect, 0.0f};
+    const float gained = kDesignW * 0.5f * (fitted - 1.0f), middle = (l + r) * 0.5f; // added on each side
+    const bool fromCorner = !side ? middle > kDesignW * 0.5f + gained * 0.5f
+                          : middle < kDesignW * 0.5f ? middle > -gained * 0.5f : middle > kDesignW + gained * 1.5f;
+    return {1.0f, fromCorner ? -gained : 0.0f};
+}
+
 // Decides what to do with one finished sprite:
 //   - one of the chains of the "rule broken" scene              -> move it outwards, same size
+//   - a border bar of the body change frame                     -> widen it about the centre
+//     (less, or not at all, if the game has fitted it to the screen already: see ShadeFit)
 //   - a full-width fog layer that ends near either edge            -> carry that end on to the window's edge
 //   - covers the full 16:9 width and is a shade, a soft overlay
 //     or a copy of the world picture                            -> widen it about the centre
@@ -329,6 +369,13 @@ void WidenShade(void* sprite, SpriteVertex* q, int count, int textureWidth) {
         const float middle = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25f;
         const float move = middle < kDesignW * 0.5f ? -gained : gained;
         for (int i = 0; i < count; ++i) q[i].x += move;
+        return;
+    }
+    if (IsBorderBar(q) && TextureName(sprite).starts_with("fil_0100_")) {
+        // Same treatment as the full-width pieces of the frame, so the bars stay on its edges.
+        const auto [k, move] = BarFit(q);
+        for (int i = 0; i < count; ++i) q[i].x = kDesignW * 0.5f + (q[i].x + move - kDesignW * 0.5f) * k;
+        LogSprite(sprite, "border bar", l, r, q[0].y, q[2].y, float(textureWidth));
         return;
     }
     if (r - l < 600.0f || (l > 1.0f && r < kDesignW - 1.0f)) return; // the quick way out for nearly every sprite
@@ -362,9 +409,11 @@ void WidenShade(void* sprite, SpriteVertex* q, int count, int textureWidth) {
     const std::string name = TextureName(sprite);
     if (q[0].color[3] > 0.99f && IsBackdrop(name)) drawsSinceBackdrop = 0; // only once fully faded in
     const bool shade = (r - l) >= texels * kMinShadeMagnification || IsSoftOverlay(name) || IsWorldCopy(name);
-    const float k = shade ? TargetAspect() / kDesignAspect : 1.0f;
-    LogSprite(sprite, k > 1.0f ? (mirrored ? "mirrored shade widened" : "shade widened") : (mirrored ? "mirrored art left alone" : "art left alone"), l, r, q[0].y, q[2].y, texels);
-    if (k > 1.0f) for (int i = 0; i < count; ++i) q[i].x = kDesignW * 0.5f + (q[i].x - kDesignW * 0.5f) * k;
+    Fit fit;
+    if (shade) fit = name.starts_with("fil_") ? ShadeFit(l, r, std::fabs(q[2].y - q[0].y)) : Fit{TargetAspect() / kDesignAspect};
+    const bool changed = fit.k > 1.0f || fit.move != 0.0f;
+    LogSprite(sprite, changed ? (mirrored ? "mirrored shade widened" : "shade widened") : (mirrored ? "mirrored art left alone" : "art left alone"), l, r, q[0].y, q[2].y, texels);
+    if (changed) for (int i = 0; i < count; ++i) q[i].x = kDesignW * 0.5f + (q[i].x + fit.move - kDesignW * 0.5f) * fit.k;
 }
 
 // The game builds sprites in two ways; both hooks run when the corners are final but not yet drawn.

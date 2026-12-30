@@ -65,6 +65,8 @@ KNOWN LIMITS
 ------------
 - The title and save screens keep their side bars. The bars hide stray artwork.
 - The end-of-day summary keeps side bars too, as its background is only 16:9.
+- A few full-screen pictures in story scenes stay 16:9, as they were painted
+  that way. You may see the world on either side of them.
 - Levels too far out for your screen's shape are skipped, as the game doesn't
   load enough of the world for them. The limit is about 0.67 at 21:9 and 1.0
   at 32:9, so 32:9 screens get one extra level by default instead of two.
